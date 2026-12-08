@@ -16,7 +16,7 @@ gh extension install jparise/gh-find
 
 ### From source
 
-Requires Go 1.26 or later.
+Requires Go 1.27 or later.
 
 ```bash
 git clone https://github.com/jparise/gh-find
