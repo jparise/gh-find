@@ -29,6 +29,9 @@ type Client struct {
 
 // NewClient creates a new GitHub API client with the given options.
 func NewClient(opts ClientOptions) (*Client, error) {
+	if opts.DisableCache {
+		opts.CacheTTL = 0
+	}
 	apiOpts := api.ClientOptions{
 		AuthToken:   opts.AuthToken,
 		CacheDir:    opts.CacheDir,
