@@ -178,6 +178,19 @@ gh find "*.go" cli/cli | sort -r
 gh find "*.go" cli golang/go | sort -t: -k1,1 -k2
 ```
 
+## When to Use `gh find`
+
+For a simple lookup in one repo, use `gh api --jq` to filter the Git tree directly. Both commands find `.go` paths on `trunk`; `gh find` adds the `cli/cli@trunk:` prefix.
+
+```bash
+gh find '*.go' cli/cli@trunk
+
+gh api 'repos/cli/cli/git/trees/trunk?recursive=1' \
+  --jq '.tree[] | .path | select(endswith(".go"))'
+```
+
+Use `gh find` to search across repos, match or exclude paths with globs, or filter by last-changed date without scripting API calls.
+
 ## Using with AI Agents
 
 `gh-find` fits naturally into agent workflows that need to locate code across repositories without cloning them. Filters like `--type`, `--extension`, and `--exclude` keep results small and on-topic, which preserves the agent's context window. Local caching (see `--cache-ttl`) makes iterative runs cheap.
