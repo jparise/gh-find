@@ -34,7 +34,10 @@ func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bo
 		if spec.Repo != "" {
 			r, err := client.GetRepo(ctx, spec.Owner, spec.Repo)
 			if err != nil {
-				output.Warningf("%s/%s: %v", spec.Owner, spec.Repo, err)
+				return err
+			}
+			if r.Size == 0 {
+				output.Warningf("%s/%s: repository is empty; skipping", spec.Owner, spec.Repo)
 				continue
 			}
 			if spec.Ref != "" {
