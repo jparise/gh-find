@@ -170,11 +170,8 @@ func (c *Client) GetRepo(ctx context.Context, owner, repo string) (Repository, e
 	if err != nil {
 		return Repository{}, fmt.Errorf("failed to get repo %s/%s: %w", owner, repo, err)
 	}
-	if result.Size == 0 {
-		return Repository{}, fmt.Errorf("repository is empty (no commits yet)")
-	}
-	if result.Ref == "" {
-		return Repository{}, fmt.Errorf("repository has no default branch")
+	if result.Size != 0 && result.Ref == "" {
+		return Repository{}, fmt.Errorf("repository %s/%s has no default branch", owner, repo)
 	}
 
 	return result, nil

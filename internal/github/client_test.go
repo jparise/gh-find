@@ -585,13 +585,13 @@ func TestGetRepo(t *testing.T) {
 				"name": "empty-repo",
 				"full_name": "octocat/empty-repo",
 				"owner": {"login": "octocat"},
-				"default_branch": "main",
+				"default_branch": "",
 				"size": 0,
 				"fork": false,
 				"archived": false,
 				"mirror_url": ""
 			}`,
-			wantErr: true,
+			wantErr: false,
 		},
 		{
 			name:       "repository without default branch",
