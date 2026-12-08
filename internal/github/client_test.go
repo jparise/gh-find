@@ -2,12 +2,15 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 )
@@ -265,6 +268,58 @@ func TestIsOrganizationContextCanceled(t *testing.T) {
 	if err == nil {
 		t.Error("expected context canceled error")
 	}
+}
+
+func TestIsOrganizationCancelsInFlightRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var started, canceled bool
+		release := make(chan struct{})
+		defer close(release)
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			started = true
+			select {
+			case <-r.Context().Done():
+				canceled = true
+			case <-release:
+			}
+		}))
+		rest, err := api.NewRESTClient(api.ClientOptions{
+			AuthToken:    fakeToken,
+			Host:         "example.com",
+			APIHost:      "example.com",
+			Transport:    server.Client().Transport,
+			LogIgnoreEnv: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := &Client{rest: rest}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		result := make(chan error, 1)
+		go func() {
+			_, err := client.isOrganization(ctx, "octocat")
+			result <- err
+		}()
+
+		synctest.Wait()
+		if !started {
+			t.Fatal("request did not reach the server")
+		}
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("isOrganization() error = %v, want context.Canceled", err)
+			}
+		default:
+			t.Error("isOrganization() did not return after cancellation")
+		}
+		if !canceled {
+			t.Error("server did not observe request cancellation")
+		}
+	})
 }
 
 // TestListRepos tests repository listing with pagination and filtering.

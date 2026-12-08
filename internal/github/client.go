@@ -4,6 +4,7 @@ package github
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
@@ -17,6 +18,7 @@ type ClientOptions struct {
 	CacheDir     string
 	CacheTTL     time.Duration
 	DisableCache bool
+	Transport    http.RoundTripper
 }
 
 // Client wraps the go-gh REST and GraphQL clients.
@@ -32,6 +34,7 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		CacheDir:    opts.CacheDir,
 		CacheTTL:    opts.CacheTTL,
 		EnableCache: !opts.DisableCache,
+		Transport:   opts.Transport,
 	}
 
 	rest, err := api.NewRESTClient(apiOpts)

@@ -1,8 +1,15 @@
 package finder
 
 import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jparise/gh-find/internal/github"
@@ -375,4 +382,88 @@ func TestFilterByDate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCancelsWhileWaitingForWorker(t *testing.T) {
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GH_DEBUG", "")
+
+	synctest.Test(t, func(t *testing.T) {
+		var treeStarted, treeCanceled bool
+		releaseHandler := make(chan struct{})
+		defer close(releaseHandler)
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /repos/octocat/{repo}", func(w http.ResponseWriter, r *http.Request) {
+			repo := r.PathValue("repo")
+			w.Header().Set("Content-Type", "application/json")
+			if _, err := io.WriteString(w, `{"name":"`+repo+`","full_name":"octocat/`+repo+`","owner":{"login":"octocat"},"default_branch":"main","size":1}`); err != nil {
+				t.Errorf("write repository response: %v", err)
+			}
+		})
+		mux.HandleFunc("GET /repos/octocat/first/git/trees/main", func(_ http.ResponseWriter, r *http.Request) {
+			treeStarted = true
+			select {
+			case <-r.Context().Done():
+				treeCanceled = true
+			case <-releaseHandler:
+			}
+		})
+		mux.HandleFunc("GET /repos/octocat/second/git/trees/main", func(w http.ResponseWriter, r *http.Request) {
+			t.Error("second tree request reached the server")
+			http.NotFound(w, r)
+		})
+		server := httptest.NewTestServer(t, mux)
+		opts := &Options{
+			Pattern:   "*",
+			RepoSpecs: []RepoSpec{{Owner: "octocat", Repo: "first"}, {Owner: "octocat", Repo: "second"}},
+			Jobs:      1,
+			ClientOpts: github.ClientOptions{
+				AuthToken:    "fake-token",
+				DisableCache: true,
+				Transport:    server.Client().Transport,
+			},
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		// Hold the first worker in its cancellation warning to check that Find waits for it.
+		warnings, stderr := io.Pipe()
+		defer warnings.Close()
+		result := make(chan error, 1)
+		go func() {
+			defer stderr.Close()
+			result <- Find(ctx, io.Discard, stderr, false, false, opts)
+		}()
+
+		synctest.Wait()
+		if !treeStarted {
+			t.Fatal("first tree request did not reach the server")
+		}
+		cancel()
+		synctest.Wait()
+		if !treeCanceled {
+			t.Error("server did not observe cancellation of the first tree request")
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("Find returned %v before the first worker finished", err)
+		default:
+		}
+
+		var logged []byte
+		go func() { logged, _ = io.ReadAll(warnings) }()
+		synctest.Wait()
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("Find error = %v, want context.Canceled", err)
+			}
+		default:
+			t.Fatal("Find did not return after the first worker finished")
+		}
+		if strings.Contains(string(logged), "octocat/second:") {
+			t.Errorf("second worker started after cancellation: %s", logged)
+		}
+	})
 }
