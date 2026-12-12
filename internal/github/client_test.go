@@ -634,6 +634,16 @@ func TestGetRepo(t *testing.T) {
 	}
 }
 
+func TestResolveCommit(t *testing.T) {
+	repo := Repository{Owner: "octocat", Name: "example", Ref: "release/1"}
+	client := testClient(t, getResponse("/repos/octocat/example/commits/release%2F1", http.StatusOK,
+		`{"sha":"`+testCommitSHA+`"}`))
+	got, err := client.ResolveCommit(t.Context(), repo)
+	if err != nil || got != testCommitSHA {
+		t.Fatalf("ResolveCommit() = %q, %v; want %q, nil", got, err, testCommitSHA)
+	}
+}
+
 // TestGetTree tests fetching Git trees.
 func TestGetTree(t *testing.T) {
 	tests := []struct {
