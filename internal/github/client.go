@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
@@ -175,6 +176,21 @@ func (c *Client) GetRepo(ctx context.Context, owner, repo string) (Repository, e
 	}
 
 	return result, nil
+}
+
+// ResolveCommit resolves the repository's branch, tag, or SHA to a commit SHA.
+func (c *Client) ResolveCommit(ctx context.Context, repo Repository) (string, error) {
+	var commit struct {
+		SHA string `json:"sha"`
+	}
+	endpoint := fmt.Sprintf("repos/%s/%s/commits/%s", repo.Owner, repo.Name, url.PathEscape(repo.Ref))
+	if err := c.rest.DoWithContext(ctx, "GET", endpoint, nil, &commit); err != nil {
+		return "", fmt.Errorf("failed to resolve %s@%s: %w", repo.FullName, repo.Ref, err)
+	}
+	if commit.SHA == "" {
+		return "", fmt.Errorf("no commit found for %s@%s", repo.FullName, repo.Ref)
+	}
+	return commit.SHA, nil
 }
 
 // GetTree fetches the Git tree for a repository recursively.

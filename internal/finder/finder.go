@@ -224,7 +224,17 @@ func filterByDate(commitDates map[string]time.Time, entries []github.TreeEntry, 
 }
 
 func searchRepo(ctx context.Context, client *github.Client, output *Output, repo github.Repository, opts *Options) error {
-	tree, err := client.GetTree(ctx, repo)
+	dateFiltered := opts.ChangedAfter != nil || opts.ChangedBefore != nil
+	resolvedRepo := repo
+	if dateFiltered {
+		commit, err := client.ResolveCommit(ctx, repo)
+		if err != nil {
+			return err
+		}
+		resolvedRepo.Ref = commit
+	}
+
+	tree, err := client.GetTree(ctx, resolvedRepo)
 	if err != nil {
 		return err
 	}
@@ -248,13 +258,13 @@ func searchRepo(ctx context.Context, client *github.Client, output *Output, repo
 		return err
 	}
 
-	if opts.ChangedAfter != nil || opts.ChangedBefore != nil {
+	if dateFiltered {
 		paths := make([]string, len(entries))
 		for i, entry := range entries {
 			paths[i] = entry.Path
 		}
 
-		commitDates, err := client.GetFileCommitDates(ctx, repo, paths)
+		commitDates, err := client.GetFileCommitDates(ctx, resolvedRepo, paths)
 		if err != nil {
 			return err
 		}

@@ -2,6 +2,7 @@ package finder
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -381,6 +382,60 @@ func TestFilterByDate(t *testing.T) {
 				t.Errorf("got %v, want %v", got, tt.wantPaths)
 			}
 		})
+	}
+}
+
+func TestDateSearchUsesSameCommit(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_HOST", "github.com")
+	t.Setenv("GH_DEBUG", "")
+
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body string
+		switch r.Method + " " + r.URL.Path {
+		case "GET /repos/acme/project/commits/main":
+			body = `{"sha":"` + sha + `"}`
+		case "GET /repos/acme/project/git/trees/" + sha:
+			body = `{"tree":[{"path":"main.go","mode":"100644"}]}`
+		case "POST /graphql":
+			var request struct{ Query string }
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Errorf("decode history request: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if !strings.Contains(request.Query, `object(oid:"`+sha+`")`) {
+				t.Errorf("history did not query commit %s: %s", sha, request.Query)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			body = `{"data":{"repository":{"object":{"file0":{"nodes":[{"committedDate":"2024-01-15T10:30:00Z"}]}}}}}`
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	}))
+	client, err := github.NewClient(github.ClientOptions{
+		AuthToken:    "fake-token",
+		DisableCache: true,
+		Transport:    server.Client().Transport,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout strings.Builder
+	output := NewOutput(&stdout, io.Discard, false, false)
+	repo := github.Repository{Owner: "acme", Name: "project", Ref: "main"}
+	cutoff := time.Unix(0, 0)
+	if err := searchRepo(t.Context(), client, output, repo, &Options{Pattern: "*", ChangedAfter: &cutoff}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stdout.String(), "acme/project:main.go\n"; got != want {
+		t.Errorf("searchRepo output = %q, want %q", got, want)
 	}
 }
 
