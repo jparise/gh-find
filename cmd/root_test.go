@@ -10,6 +10,7 @@ import (
 
 	"github.com/jparise/gh-find/internal/finder"
 	"github.com/jparise/gh-find/internal/github"
+	"github.com/spf13/cobra"
 )
 
 func TestOutputMode(t *testing.T) {
@@ -266,63 +267,96 @@ func TestExtensionsFlag(t *testing.T) {
 	}
 }
 
-func TestRepoTypes(t *testing.T) {
+func TestRepoTypesFlag(t *testing.T) {
+	const (
+		archives = "archives"
+		forks    = "forks"
+	)
 	tests := []struct {
 		name    string
-		value   string
+		values  []string
 		wantErr bool
 		want    github.RepoTypes
 	}{
 		{
-			name:    "single type",
-			value:   "sources",
-			wantErr: false,
-			want:    github.RepoTypes{Sources: true},
+			name: "default sources",
+			want: github.RepoTypes{Sources: true},
 		},
 		{
-			name:    "CSV",
-			value:   "sources,forks",
-			wantErr: false,
-			want:    github.RepoTypes{Sources: true, Forks: true},
+			name:   "forks replace default",
+			values: []string{forks},
+			want:   github.RepoTypes{Forks: true},
 		},
 		{
-			name:    "all (single)",
-			value:   "all",
-			wantErr: false,
-			want:    github.RepoTypes{}.All(),
+			name:    "empty selection",
+			values:  []string{""},
+			wantErr: true,
 		},
 		{
-			name:    "all (mixed)",
-			value:   "all,sources",
-			wantErr: false,
-			want:    github.RepoTypes{}.All(),
+			name:    "blank selection",
+			values:  []string{" "},
+			wantErr: true,
+		},
+		{
+			name:   "mirrors only",
+			values: []string{"mirrors"},
+			want:   github.RepoTypes{Mirrors: true},
+		},
+		{
+			name:   "archives only",
+			values: []string{archives},
+			want:   github.RepoTypes{Archives: true},
+		},
+		{
+			name:   "repeated flags",
+			values: []string{archives, forks},
+			want:   github.RepoTypes{Forks: true, Archives: true},
+		},
+		{
+			name:   "comma-separated types with whitespace",
+			values: []string{"sources, forks ,"},
+			want:   github.RepoTypes{Sources: true, Forks: true},
+		},
+		{
+			name:   "all (single)",
+			values: []string{"all"},
+			want:   github.RepoTypes{}.All(),
+		},
+		{
+			name:   "all (mixed)",
+			values: []string{"all", "sources"},
+			want:   github.RepoTypes{}.All(),
 		},
 		{
 			name:    "invalid type",
-			value:   "invalid",
+			values:  []string{"invalid"},
+			wantErr: true,
+		},
+		{
+			name:    "multiline value",
+			values:  []string{"forks\ninvalid"},
 			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var f repoTypesFlag
-			err := f.Set(tt.value)
-
-			if tt.wantErr {
-				if err == nil {
-					t.Errorf("repoTypesFlag.Set(%q) expected error, got nil", tt.value)
-				}
-				return
+			cmd := &cobra.Command{}
+			var values []string
+			registerRepoTypesFlag(cmd, &values)
+			var args []string
+			for _, value := range tt.values {
+				args = append(args, "--repo-types", value)
 			}
-
-			if err != nil {
-				t.Errorf("repoTypesFlag.Set(%q) unexpected error: %v", tt.value, err)
-				return
+			if err := cmd.ParseFlags(args); err != nil {
+				t.Fatal(err)
 			}
-
-			if !reflect.DeepEqual(github.RepoTypes(f), tt.want) {
-				t.Errorf("repoTypesFlag.Set(%q) = %v, want %v", tt.value, f, tt.want)
+			got, err := parseRepoTypes(values)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("%q: error = %v, want error: %v", args, err, tt.wantErr)
+			}
+			if !tt.wantErr && got != tt.want {
+				t.Errorf("%q: selected %v, want %v", args, got, tt.want)
 			}
 		})
 	}

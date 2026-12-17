@@ -119,6 +119,7 @@ func (c *Client) ListRepos(ctx context.Context, name string, types RepoTypes) ([
 
 	// Apply client-side filtering for repo types to cover the cases that
 	// aren't natively supported by the GitHub API.
+	archivesOnly := types == (RepoTypes{Archives: true})
 	filtered := make([]Repository, 0, len(allRepos))
 	for _, repo := range allRepos {
 		if repo.Size == 0 || repo.Ref == "" {
@@ -131,6 +132,8 @@ func (c *Client) ListRepos(ctx context.Context, name string, types RepoTypes) ([
 
 		var shouldInclude bool
 		switch {
+		case archivesOnly:
+			shouldInclude = repo.Archived
 		case repo.Fork:
 			shouldInclude = types.Forks
 		case repo.MirrorURL != "":
