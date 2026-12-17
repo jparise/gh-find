@@ -107,49 +107,38 @@ func (e *extensionsFlag) Type() string {
 	return "ext"
 }
 
-type repoTypesFlag github.RepoTypes
-
-func (f *repoTypesFlag) String() string {
-	if f == nil {
-		return string(github.RepoTypeSources)
-	}
-
-	return github.RepoTypes(*f).String()
+func registerRepoTypesFlag(cmd *cobra.Command, values *[]string) {
+	cmd.Flags().StringArrayVar(values, "repo-types", []string{string(github.RepoTypeSources)},
+		"repo types when expanding owners (sources,forks,archives,mirrors,all)")
 }
 
-func (f *repoTypesFlag) Set(v string) error {
-	parts := strings.SplitSeq(v, ",")
-
-	for part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-
-		if part == "all" {
-			*f = repoTypesFlag(github.RepoTypes{}.All())
-			return nil
-		}
-
-		switch github.RepoType(part) {
-		case github.RepoTypeSources:
-			f.Sources = true
-		case github.RepoTypeForks:
-			f.Forks = true
-		case github.RepoTypeArchives:
-			f.Archives = true
-		case github.RepoTypeMirrors:
-			f.Mirrors = true
-		default:
-			return fmt.Errorf("invalid repo type %q: must be one of sources, forks, archives, mirrors, or all", part)
+func parseRepoTypes(values []string) (github.RepoTypes, error) {
+	var types github.RepoTypes
+	for _, arg := range values {
+		for value := range strings.SplitSeq(arg, ",") {
+			value = strings.TrimSpace(value)
+			switch github.RepoType(value) {
+			case "":
+				continue
+			case "all":
+				types = types.All()
+			case github.RepoTypeSources:
+				types.Sources = true
+			case github.RepoTypeForks:
+				types.Forks = true
+			case github.RepoTypeArchives:
+				types.Archives = true
+			case github.RepoTypeMirrors:
+				types.Mirrors = true
+			default:
+				return github.RepoTypes{}, fmt.Errorf("invalid repo type %q: must be one of sources, forks, archives, mirrors, or all", value)
+			}
 		}
 	}
-
-	return nil
-}
-
-func (f *repoTypesFlag) Type() string {
-	return "types"
+	if types == (github.RepoTypes{}) {
+		return github.RepoTypes{}, fmt.Errorf("--repo-types requires at least one repository type")
+	}
+	return types, nil
 }
 
 type jobsCount int
@@ -233,7 +222,7 @@ var (
 
 	color         = outputAuto
 	hyperlink     = outputAuto
-	repoTypes     = repoTypesFlag{Sources: true}
+	repoTypes     []string
 	fileTypes     fileTypesFlag
 	ignoreCase    bool
 	fullPath      bool
@@ -323,8 +312,7 @@ func init() {
 	_ = rootCmd.Flags().MarkHidden("older")
 
 	// Repository selection
-	rootCmd.Flags().Var(&repoTypes, "repo-types",
-		"repo types when expanding owners (sources,forks,archives,mirrors,all)")
+	registerRepoTypesFlag(rootCmd, &repoTypes)
 
 	// Output control
 	rootCmd.Flags().VarP(&color, "color", "c",
@@ -459,6 +447,11 @@ func run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	selectedRepoTypes, err := parseRepoTypes(repoTypes)
+	if err != nil {
+		return err
+	}
+
 	terminal := term.FromEnv()
 
 	var colorize bool
@@ -502,7 +495,7 @@ func run(cmd *cobra.Command, args []string) error {
 	opts := &finder.Options{
 		Pattern:       pattern,
 		RepoSpecs:     repoSpecs,
-		RepoTypes:     github.RepoTypes(repoTypes),
+		RepoTypes:     selectedRepoTypes,
 		FileTypes:     []github.FileType(fileTypes),
 		IgnoreCase:    ignoreCase,
 		FullPath:      fullPath,

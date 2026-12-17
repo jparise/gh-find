@@ -389,6 +389,18 @@ func TestListRepos(t *testing.T) {
 			wantRepoNames: []string{"mirror-repo"},
 		},
 		{
+			name:          "filter archives only - includes archived repositories of any type",
+			username:      "filtertest",
+			repoTypes:     RepoTypes{Archives: true},
+			mockOwnerType: "User",
+			mockPages: []string{reposJSON("filtertest", sourceRepo, forkRepo,
+				repoFields{name: "retired-source", branch: "main", size: 1024, archived: true},
+				repoFields{name: "retired-fork", branch: "main", size: 1024, fork: true, archived: true},
+			)},
+			wantRepoCount: 2,
+			wantRepoNames: []string{"retired-source", "retired-fork"},
+		},
+		{
 			name:          "filter sources with archives - includes archived sources",
 			username:      "filtertest",
 			repoTypes:     RepoTypes{Sources: true, Archives: true},
