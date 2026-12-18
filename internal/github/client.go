@@ -202,7 +202,7 @@ func (c *Client) GetTree(ctx context.Context, repo Repository) (*TreeResponse, e
 
 	// Fetch the tree for the specified ref (branch/tag/SHA) with recursive flag
 	endpoint := fmt.Sprintf("repos/%s/%s/git/trees/%s?recursive=1",
-		repo.Owner, repo.Name, repo.Ref)
+		repo.Owner, repo.Name, url.PathEscape(repo.Ref))
 
 	err := c.rest.DoWithContext(ctx, "GET", endpoint, nil, &tree)
 	if err != nil {

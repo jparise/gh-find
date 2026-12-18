@@ -3,6 +3,7 @@ package finder
 import (
 	"fmt"
 	"io"
+	"net/url"
 	"sync"
 
 	"github.com/jparise/gh-find/internal/github"
@@ -49,8 +50,9 @@ func (o *Output) Match(repo github.Repository, path string) {
 		o.color(ansiWhite, path))
 
 	if o.hyperlinks {
-		url := fmt.Sprintf("%s/blob/%s/%s", repo.URL, repo.Ref, path)
-		formatted = fmt.Sprintf("\033]8;;%s\033\\%s\033]8;;\033\\", url, formatted)
+		filePath := (&url.URL{Path: path}).EscapedPath()
+		link := fmt.Sprintf("%s/blob/%s/%s", repo.URL, url.PathEscape(repo.Ref), filePath)
+		formatted = fmt.Sprintf("\033]8;;%s\033\\%s\033]8;;\033\\", link, formatted)
 	}
 
 	o.mu.Lock()
