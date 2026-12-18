@@ -3,6 +3,7 @@ package finder
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -16,6 +17,11 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/jparise/gh-find/internal/github"
 )
+
+type outputWriteError struct{ cause error }
+
+func (e *outputWriteError) Error() string { return e.cause.Error() }
+func (e *outputWriteError) Unwrap() error { return e.cause }
 
 // Find executes the search based on the provided options.
 func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bool, opts *Options) error {
@@ -76,6 +82,7 @@ func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bo
 	// Process repositories concurrently with bounded parallelism
 	var wg sync.WaitGroup
 	var errorCount atomic.Int32
+	var outputErr atomic.Pointer[outputWriteError]
 	slots := make(chan struct{}, opts.Jobs)
 
 	for _, repo := range repos {
@@ -90,10 +97,19 @@ func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bo
 			return ctx.Err()
 		}
 
+		if outputErr.Load() != nil {
+			<-slots
+			break
+		}
+
 		wg.Go(func() {
 			defer func() { <-slots }()
 
 			if err := searchRepo(ctx, client, output, repo, opts); err != nil {
+				if writeErr, ok := errors.AsType[*outputWriteError](err); ok {
+					outputErr.CompareAndSwap(nil, writeErr)
+					return
+				}
 				errorCount.Add(1)
 				output.Warningf("%s: %v", repo.FullName, err)
 			}
@@ -102,6 +118,9 @@ func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bo
 
 	wg.Wait()
 
+	if err := outputErr.Load(); err != nil {
+		return fmt.Errorf("write search results: %w", err)
+	}
 	if int(errorCount.Load()) == len(repos) {
 		return fmt.Errorf("failed to search all %d repositories", len(repos))
 	}
@@ -273,7 +292,9 @@ func searchRepo(ctx context.Context, client *github.Client, output *Output, repo
 	}
 
 	for _, entry := range entries {
-		output.Match(repo, entry.Path)
+		if err := output.Match(repo, entry.Path); err != nil {
+			return &outputWriteError{err}
+		}
 	}
 
 	return nil

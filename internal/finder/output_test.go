@@ -2,12 +2,25 @@ package finder
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/jparise/gh-find/internal/github"
 )
+
+func TestMatchReturnsEachWriteError(t *testing.T) {
+	writer := &failingWriter{}
+	output := NewOutput(writer, io.Discard, false, false)
+	for _, want := range []error{io.ErrClosedPipe, io.ErrShortWrite} {
+		writer.err = want
+		if err := output.Match(github.Repository{}, "file.go"); !errors.Is(err, want) {
+			t.Errorf("Match() = %v, want %v", err, want)
+		}
+	}
+}
 
 func TestMatch(t *testing.T) {
 	tests := []struct {

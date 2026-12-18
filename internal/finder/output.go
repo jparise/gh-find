@@ -37,8 +37,8 @@ func (o *Output) color(code, text string) string {
 	return "\033[" + code + "m" + text + "\033[0m"
 }
 
-// Match writes a file match in the format: owner/repo:path or owner/repo@ref:path.
-func (o *Output) Match(repo github.Repository, path string) {
+// Match writes a file match and returns its write error, if any.
+func (o *Output) Match(repo github.Repository, path string) error {
 	repoName := repo.Name
 	if repo.ExplicitRef {
 		repoName += "@" + repo.Ref
@@ -56,8 +56,9 @@ func (o *Output) Match(repo github.Repository, path string) {
 	}
 
 	o.mu.Lock()
-	fmt.Fprintln(o.stdout, formatted)
-	o.mu.Unlock()
+	defer o.mu.Unlock()
+	_, err := fmt.Fprintln(o.stdout, formatted)
+	return err
 }
 
 // Warningf writes a formatted warning message to stderr.

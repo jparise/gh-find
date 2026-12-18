@@ -439,6 +439,55 @@ func TestDateSearchUsesSameCommit(t *testing.T) {
 	}
 }
 
+type failingWriter struct{ err error }
+
+func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestFindReturnsStdoutError(t *testing.T) {
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_HOST", "github.com")
+	t.Setenv("GH_DEBUG", "")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /repos/acme/{repo}", func(w http.ResponseWriter, r *http.Request) {
+		repo := r.PathValue("repo")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"name":"`+repo+`","full_name":"acme/`+repo+`","owner":{"login":"acme"},"default_branch":"main","size":1}`)
+	})
+	mux.HandleFunc("GET /repos/acme/{repo}/git/trees/main", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.PathValue("repo") {
+		case "matches":
+			_, _ = io.WriteString(w, `{"tree":[{"path":"match.go","mode":"100644"}]}`)
+		case "no-matches":
+			_, _ = io.WriteString(w, `{"tree":[{"path":"README.md","mode":"100644"}]}`)
+		default:
+			t.Errorf("unexpected tree request after stdout failed: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	})
+	server := httptest.NewTestServer(t, mux)
+
+	writeErr := errors.New("stdout unavailable")
+	err := Find(t.Context(), failingWriter{writeErr}, io.Discard, false, false, &Options{
+		Pattern: "*.go",
+		RepoSpecs: []RepoSpec{
+			{Owner: "acme", Repo: "no-matches"},
+			{Owner: "acme", Repo: "matches"},
+			{Owner: "acme", Repo: "queued"},
+		},
+		Jobs: 1,
+		ClientOpts: github.ClientOptions{
+			AuthToken:    "fake-token",
+			DisableCache: true,
+			Transport:    server.Client().Transport,
+		},
+	})
+	if !errors.Is(err, writeErr) {
+		t.Fatalf("Find() = %v, want %v", err, writeErr)
+	}
+}
+
 func TestCancelsWhileWaitingForWorker(t *testing.T) {
 	t.Setenv("GH_CONFIG_DIR", t.TempDir())
 	t.Setenv("GH_HOST", "")
