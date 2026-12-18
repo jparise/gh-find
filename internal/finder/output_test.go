@@ -70,6 +70,20 @@ func TestMatch(t *testing.T) {
 			wantURL:    "https://github.com/golang/go/blob/master/src/cmd/go/main.go",
 		},
 		{
+			name: "hyperlink escapes ref and file path",
+			repo: github.Repository{
+				Owner:       "acme",
+				Name:        "docs",
+				Ref:         "release/1#hotfix",
+				ExplicitRef: true,
+				URL:         "https://github.com/acme/docs",
+			},
+			path:       "notes/build #1?%.md",
+			hyperlinks: true,
+			want:       "acme/docs@release/1#hotfix:notes/build #1?%.md",
+			wantURL:    "https://github.com/acme/docs/blob/release%2F1%23hotfix/notes/build%20%231%3F%25.md",
+		},
+		{
 			name: "explicit ref shown in output",
 			repo: github.Repository{
 				Owner:       "cli",
@@ -98,7 +112,7 @@ func TestMatch(t *testing.T) {
 				t.Errorf("Match() output = %q, want to contain %q", got, tt.want)
 			}
 
-			if tt.hyperlinks && !strings.Contains(got, tt.wantURL) {
+			if tt.hyperlinks && !strings.Contains(got, "\x1b]8;;"+tt.wantURL+"\x1b\\") {
 				t.Errorf("Match() output = %q, want to contain URL %q", got, tt.wantURL)
 			}
 

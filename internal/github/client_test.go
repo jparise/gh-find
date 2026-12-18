@@ -656,6 +656,14 @@ func TestResolveCommit(t *testing.T) {
 	}
 }
 
+func TestGetTreeEscapesRef(t *testing.T) {
+	repo := Repository{Owner: "octocat", Name: "example", Ref: "release/1#hotfix"}
+	client := testClient(t, getResponse("/repos/octocat/example/git/trees/release%2F1%23hotfix?recursive=1", http.StatusOK, `{}`))
+	if _, err := client.GetTree(t.Context(), repo); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestGetTree tests fetching Git trees.
 func TestGetTree(t *testing.T) {
 	tests := []struct {
