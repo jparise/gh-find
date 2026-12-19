@@ -161,10 +161,7 @@ func TestFilterByPattern(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := filterByPattern(entries, tt.pattern, tt.fullPath, tt.ignoreCase)
-			if err != nil {
-				t.Fatalf("filterByPattern() error = %v", err)
-			}
+			got := filterByPattern(entries, tt.pattern, tt.fullPath, tt.ignoreCase)
 
 			if !slices.Equal(treePaths(got), tt.wantPaths) {
 				t.Errorf("got %v, want %v", treePaths(got), tt.wantPaths)
@@ -201,6 +198,10 @@ func TestFilterByExcludes(t *testing.T) {
 			excludes:  []string{"*_test.go", "README.*"},
 			fullPath:  false,
 			wantPaths: []string{"main.go", "cmd/root.go"},
+		},
+		{
+			name:     "brace alternatives",
+			excludes: []string{"*.{go,md}"},
 		},
 		{
 			name:      "no excludes",
@@ -246,10 +247,7 @@ func TestFilterByExcludes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := filterByExcludes(entries, tt.excludes, tt.fullPath, tt.ignoreCase)
-			if err != nil {
-				t.Fatalf("filterByExcludes() error = %v", err)
-			}
+			got := filterByExcludes(entries, tt.excludes, tt.fullPath, tt.ignoreCase)
 
 			if !slices.Equal(treePaths(got), tt.wantPaths) {
 				t.Errorf("got %v, want %v", treePaths(got), tt.wantPaths)
@@ -258,12 +256,35 @@ func TestFilterByExcludes(t *testing.T) {
 	}
 }
 
-func TestInvalidPatterns(t *testing.T) {
-	if _, err := filterByPattern(nil, "[", false, false); err == nil {
-		t.Error("filterByPattern() accepted an invalid pattern")
-	}
-	if _, err := filterByExcludes(nil, []string{"["}, false, false); err == nil {
-		t.Error("filterByExcludes() accepted an invalid pattern")
+func TestFindInvalidGlobs(t *testing.T) {
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_HOST", "github.com")
+	t.Setenv("GH_DEBUG", "")
+	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected API request for invalid glob: %s", r.URL.Path)
+		http.NotFound(w, r)
+	}))
+
+	for _, tt := range []struct {
+		pattern, exclude, want string
+	}{
+		{"[", "", `invalid pattern "["`},
+		{"*", "[", `invalid exclude pattern "["`},
+	} {
+		err := Find(t.Context(), io.Discard, io.Discard, false, false, &Options{
+			Pattern:   tt.pattern,
+			Excludes:  []string{tt.exclude},
+			RepoSpecs: []RepoSpec{{Owner: "example", Repo: "project"}},
+			Jobs:      1,
+			ClientOpts: github.ClientOptions{
+				AuthToken:    "unused",
+				DisableCache: true,
+				Transport:    server.Client().Transport,
+			},
+		})
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("Find() = %v, want %q", err, tt.want)
+		}
 	}
 }
 

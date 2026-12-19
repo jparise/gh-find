@@ -25,6 +25,15 @@ func (e *outputWriteError) Unwrap() error { return e.cause }
 
 // Find executes the search based on the provided options.
 func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bool, opts *Options) error {
+	if !doublestar.ValidatePattern(opts.Pattern) {
+		return fmt.Errorf("invalid pattern %q", opts.Pattern)
+	}
+	for _, exclude := range opts.Excludes {
+		if !doublestar.ValidatePattern(exclude) {
+			return fmt.Errorf("invalid exclude pattern %q", exclude)
+		}
+	}
+
 	client, err := github.NewClient(opts.ClientOpts)
 	if err != nil {
 		return err
@@ -172,12 +181,9 @@ func filterBySize(entries []github.TreeEntry, minSize, maxSize int64) []github.T
 	})
 }
 
-func filterByPattern(entries []github.TreeEntry, pattern string, fullPath, ignoreCase bool) ([]github.TreeEntry, error) {
+func filterByPattern(entries []github.TreeEntry, pattern string, fullPath, ignoreCase bool) []github.TreeEntry {
 	if ignoreCase {
 		pattern = strings.ToLower(pattern)
-	}
-	if !doublestar.ValidatePattern(pattern) {
-		return nil, fmt.Errorf("invalid pattern %q", pattern)
 	}
 
 	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
@@ -190,12 +196,12 @@ func filterByPattern(entries []github.TreeEntry, pattern string, fullPath, ignor
 		}
 
 		return !doublestar.MatchUnvalidated(pattern, matchPath)
-	}), nil
+	})
 }
 
-func filterByExcludes(entries []github.TreeEntry, excludes []string, fullPath, ignoreCase bool) ([]github.TreeEntry, error) {
+func filterByExcludes(entries []github.TreeEntry, excludes []string, fullPath, ignoreCase bool) []github.TreeEntry {
 	if len(excludes) == 0 {
-		return entries, nil
+		return entries
 	}
 
 	if ignoreCase {
@@ -204,11 +210,6 @@ func filterByExcludes(entries []github.TreeEntry, excludes []string, fullPath, i
 			normalized[i] = strings.ToLower(exclude)
 		}
 		excludes = normalized
-	}
-	for _, exclude := range excludes {
-		if !doublestar.ValidatePattern(exclude) {
-			return nil, fmt.Errorf("invalid exclude pattern %q", exclude)
-		}
 	}
 
 	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
@@ -226,7 +227,7 @@ func filterByExcludes(entries []github.TreeEntry, excludes []string, fullPath, i
 			}
 		}
 		return false
-	}), nil
+	})
 }
 
 func filterByDate(commitDates map[string]time.Time, entries []github.TreeEntry, changedAfter, changedBefore *time.Time) []github.TreeEntry {
@@ -267,15 +268,8 @@ func searchRepo(ctx context.Context, client *github.Client, output *Output, repo
 	entries = filterByExtension(entries, opts.Extensions, opts.IgnoreCase)
 	entries = filterBySize(entries, opts.MinSize, opts.MaxSize)
 
-	entries, err = filterByPattern(entries, opts.Pattern, opts.FullPath, opts.IgnoreCase)
-	if err != nil {
-		return err
-	}
-
-	entries, err = filterByExcludes(entries, opts.Excludes, opts.FullPath, opts.IgnoreCase)
-	if err != nil {
-		return err
-	}
+	entries = filterByPattern(entries, opts.Pattern, opts.FullPath, opts.IgnoreCase)
+	entries = filterByExcludes(entries, opts.Excludes, opts.FullPath, opts.IgnoreCase)
 
 	if dateFiltered {
 		paths := make([]string, len(entries))

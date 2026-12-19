@@ -107,6 +107,11 @@ func (e *extensionsFlag) Type() string {
 	return "ext"
 }
 
+func registerExcludeFlag(cmd *cobra.Command, values *[]string) {
+	cmd.Flags().StringArrayVarP(values, "exclude", "E", nil,
+		"exclude patterns (can be specified multiple times)")
+}
+
 func registerRepoTypesFlag(cmd *cobra.Command, values *[]string) {
 	cmd.Flags().StringArrayVar(values, "repo-types", []string{string(github.RepoTypeSources)},
 		"repo types when expanding owners (sources,forks,archives,mirrors,all)")
@@ -292,8 +297,7 @@ func init() {
 		"filter by file type: f/file, d/dir/directory, l/symlink, x/executable, s/submodule")
 	rootCmd.Flags().VarP(&extensions, "extension", "e",
 		"filter by file extension (can be specified multiple times)")
-	rootCmd.Flags().StringSliceVarP(&excludes, "exclude", "E", []string{},
-		"exclude patterns (can be specified multiple times)")
+	registerExcludeFlag(rootCmd, &excludes)
 	rootCmd.Flags().Var(&minSize, "min-size",
 		"minimum file size (e.g., 1M, 500k, 1GB)")
 	rootCmd.Flags().Var(&maxSize, "max-size",
