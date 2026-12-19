@@ -267,6 +267,19 @@ func TestExtensionsFlag(t *testing.T) {
 	}
 }
 
+func TestExcludeFlag(t *testing.T) {
+	const glob = "*.{go,md}"
+	cmd := &cobra.Command{}
+	var patterns []string
+	registerExcludeFlag(cmd, &patterns)
+	if err := cmd.ParseFlags([]string{"-E", glob}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(patterns, []string{glob}) {
+		t.Errorf("exclude patterns = %q, want [%q]", patterns, glob)
+	}
+}
+
 func TestRepoTypesFlag(t *testing.T) {
 	const (
 		archives = "archives"
