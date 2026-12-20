@@ -193,33 +193,43 @@ func (b *byteSize) Type() string {
 	return "size"
 }
 
-type timeDuration time.Duration
+type dateLimit struct {
+	absolute *time.Time
+	ago      *time.Duration
+}
 
-func (t *timeDuration) Set(s string) error {
-	// Try parsing as duration first (2weeks, 1d, 10h)
+func (t *dateLimit) Set(s string) error {
 	if duration, err := timeparse.ParseDuration(s); err == nil {
-		*t = timeDuration(duration)
+		*t = dateLimit{ago: &duration}
 		return nil
 	}
-
-	// Try parsing as absolute time (2018-10-27, 2018-10-27 10:00:00)
 	if tm, err := timeparse.ParseTime(s); err == nil {
-		*t = timeDuration(time.Since(tm))
+		*t = dateLimit{absolute: &tm}
 		return nil
 	}
-
 	return fmt.Errorf("invalid time format (expected duration like '2weeks' or date like '2018-10-27')")
 }
 
-func (t *timeDuration) String() string {
-	if *t == 0 {
-		return ""
+func (t *dateLimit) String() string {
+	if t.absolute != nil {
+		return t.absolute.Format(time.RFC3339Nano)
 	}
-	return time.Duration(*t).String()
+	if t.ago != nil {
+		return t.ago.String()
+	}
+	return ""
 }
 
-func (t *timeDuration) Type() string {
+func (t *dateLimit) Type() string {
 	return "duration"
+}
+
+func (t dateLimit) resolve(now time.Time) *time.Time {
+	if t.ago != nil {
+		cutoff := now.Add(-*t.ago)
+		return &cutoff
+	}
+	return t.absolute
 }
 
 var (
@@ -235,8 +245,8 @@ var (
 	excludes      []string
 	minSize       byteSize
 	maxSize       byteSize
-	changedWithin timeDuration
-	changedBefore timeDuration
+	changedWithin dateLimit
+	changedBefore dateLimit
 	noCache       bool
 	cacheDir      string
 	cacheTTL      time.Duration
@@ -483,17 +493,7 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--min-size cannot be greater than --max-size")
 	}
 
-	// Convert timeDuration to *time.Time
 	now := time.Now()
-	var changedAfterTime, changedBeforeTime *time.Time
-	if changedWithin != 0 {
-		t := now.Add(-time.Duration(changedWithin))
-		changedAfterTime = &t
-	}
-	if changedBefore != 0 {
-		t := now.Add(-time.Duration(changedBefore))
-		changedBeforeTime = &t
-	}
 
 	// Build search options
 	opts := &finder.Options{
@@ -507,8 +507,8 @@ func run(cmd *cobra.Command, args []string) error {
 		Excludes:      excludes,
 		MinSize:       int64(minSize),
 		MaxSize:       int64(maxSize),
-		ChangedAfter:  changedAfterTime,
-		ChangedBefore: changedBeforeTime,
+		ChangedAfter:  changedWithin.resolve(now),
+		ChangedBefore: changedBefore.resolve(now),
 		ClientOpts: github.ClientOptions{
 			DisableCache: noCache,
 			CacheDir:     cacheDir,

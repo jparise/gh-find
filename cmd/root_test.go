@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/jparise/gh-find/internal/finder"
@@ -525,80 +524,40 @@ func TestParseArgs(t *testing.T) {
 	}
 }
 
-func TestTimeDuration(t *testing.T) {
-	tests := []struct {
-		name    string
-		value   string
-		want    time.Duration
-		wantErr bool
-	}{
-		// Duration formats
-		{
-			name:  "hours",
-			value: "10h",
-			want:  10 * time.Hour,
-		},
-		{
-			name:  "days",
-			value: "2d",
-			want:  48 * time.Hour,
-		},
-		{
-			name:  "weeks",
-			value: "2weeks",
-			want:  14 * 24 * time.Hour,
-		},
-
-		// Absolute date (converted to duration)
-		// synctest fake clock is at 2000-01-01 00:00:00 UTC
-		{
-			name:  "absolute date",
-			value: "1999-12-25T00:00:00Z",
-			want:  7 * 24 * time.Hour,
-		},
-
-		// Error cases
-		{
-			name:    "invalid duration",
-			value:   "invalid",
-			wantErr: true,
-		},
-		{
-			name:    "invalid date",
-			value:   "2024-13-45",
-			wantErr: true,
-		},
-		{
-			name:    "empty string",
-			value:   "",
-			wantErr: true,
-		},
+func TestDateLimit(t *testing.T) {
+	now := time.Date(2024, time.February, 1, 0, 0, 0, 0, time.UTC)
+	var unset dateLimit
+	if got := unset.resolve(now); got != nil {
+		t.Errorf("omitted cutoff = %v, want nil", got)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				t.Helper()
-				var d timeDuration
-				err := d.Set(tt.value)
-
-				if tt.wantErr {
-					if err == nil {
-						t.Errorf("timeDuration.Set(%q) expected error, got nil", tt.value)
-					}
-					return
+	for _, tt := range []struct {
+		value   string
+		want    time.Time
+		wantErr bool
+	}{
+		{value: "10h", want: now.Add(-10 * time.Hour)},
+		{value: "2d", want: now.AddDate(0, 0, -2)},
+		{value: "2weeks", want: now.AddDate(0, 0, -14)},
+		{value: "0s", want: now},
+		{value: "2024-01-01", want: time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)},
+		{value: "2024-03-01T01:30:00+01:30", want: time.Date(2024, time.March, 1, 0, 0, 0, 0, time.UTC)},
+		{value: "0001-01-01", want: time.Time{}},
+		{value: "invalid", wantErr: true},
+		{value: "2024-13-45", wantErr: true},
+		{value: "", wantErr: true},
+	} {
+		t.Run(tt.value, func(t *testing.T) {
+			var limit dateLimit
+			err := limit.Set(tt.value)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Set(%q) = %v, want error: %t", tt.value, err, tt.wantErr)
+			}
+			if err == nil {
+				if got := limit.resolve(now); got == nil || !got.Equal(tt.want) {
+					t.Errorf("resolve(%v) = %v, want %v", now, got, tt.want)
 				}
-
-				if err != nil {
-					t.Errorf("timeDuration.Set(%q) unexpected error: %v", tt.value, err)
-					return
-				}
-
-				got := time.Duration(d)
-				if got != tt.want {
-					t.Errorf("got %v, want %v", got, tt.want)
-				}
-			})
+			}
 		})
 	}
 }
