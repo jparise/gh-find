@@ -118,7 +118,9 @@ func TestMatch(t *testing.T) {
 
 			output := NewOutput(stdout, stderr, tt.colorize, tt.hyperlinks)
 
-			output.Match(tt.repo, tt.path)
+			if err := output.Match(tt.repo, tt.path); err != nil {
+				t.Fatalf("Match() error = %v", err)
+			}
 			got := stdout.String()
 
 			if !strings.Contains(got, tt.want) {
@@ -195,7 +197,10 @@ func TestOutputThreadSafety(t *testing.T) {
 	for range numGoroutines {
 		wg.Go(func() {
 			for range numCalls {
-				output.Match(repo, "file.go")
+				if err := output.Match(repo, "file.go"); err != nil {
+					t.Errorf("Match() error = %v", err)
+					return
+				}
 			}
 		})
 		wg.Go(func() {

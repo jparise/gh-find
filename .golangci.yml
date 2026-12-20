@@ -28,6 +28,9 @@ linters:
       - linters:
           - revive
         text: "unused-parameter"
+      - linters:
+          - goconst
+        path: '_test\.go$'
   settings:
     gocritic:
       enabled-tags:
