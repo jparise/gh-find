@@ -18,11 +18,6 @@ import (
 	"github.com/jparise/gh-find/internal/github"
 )
 
-type outputWriteError struct{ cause error }
-
-func (e *outputWriteError) Error() string { return e.cause.Error() }
-func (e *outputWriteError) Unwrap() error { return e.cause }
-
 // Find executes the search based on the provided options.
 func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bool, opts *Options) error {
 	if !doublestar.ValidatePattern(opts.Pattern) {
@@ -130,6 +125,9 @@ func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bo
 
 	if err := outputErr.Load(); err != nil {
 		return fmt.Errorf("write search results: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if int(errorCount.Load()) == len(repos) {
 		return fmt.Errorf("failed to search all %d repositories", len(repos))
@@ -287,8 +285,8 @@ func searchRepo(ctx context.Context, client *github.Client, output *Output, repo
 	}
 
 	for _, entry := range entries {
-		if err := output.Match(repo, entry.Path); err != nil {
-			return &outputWriteError{err}
+		if err := output.Match(ctx, repo, entry.Path); err != nil {
+			return err
 		}
 	}
 

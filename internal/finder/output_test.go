@@ -16,7 +16,7 @@ func TestMatchReturnsEachWriteError(t *testing.T) {
 	output := NewOutput(writer, io.Discard, false, false)
 	for _, want := range []error{io.ErrClosedPipe, io.ErrShortWrite} {
 		writer.err = want
-		if err := output.Match(github.Repository{}, "file.go"); !errors.Is(err, want) {
+		if err := output.Match(t.Context(), github.Repository{}, "file.go"); !errors.Is(err, want) {
 			t.Errorf("Match() = %v, want %v", err, want)
 		}
 	}
@@ -140,7 +140,7 @@ func TestMatch(t *testing.T) {
 			output := NewOutput(stdout, stderr, tt.colorize, tt.hyperlinks)
 			output.null = tt.null
 
-			if err := output.Match(tt.repo, tt.path); err != nil {
+			if err := output.Match(t.Context(), tt.repo, tt.path); err != nil {
 				t.Fatalf("Match() error = %v", err)
 			}
 			want := tt.want
@@ -222,7 +222,7 @@ func TestOutputThreadSafety(t *testing.T) {
 	for range numGoroutines {
 		wg.Go(func() {
 			for range numCalls {
-				if err := output.Match(repo, "file.go"); err != nil {
+				if err := output.Match(t.Context(), repo, "file.go"); err != nil {
 					t.Errorf("Match() error = %v", err)
 					return
 				}

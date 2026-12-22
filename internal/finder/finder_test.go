@@ -466,7 +466,8 @@ type failingWriter struct{ err error }
 
 func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
 
-func TestFindReturnsStdoutError(t *testing.T) {
+func outputTestClient(t *testing.T) github.ClientOptions {
+	t.Helper()
 	t.Setenv("GH_CONFIG_DIR", t.TempDir())
 	t.Setenv("GH_HOST", "github.com")
 	t.Setenv("GH_DEBUG", "")
@@ -481,7 +482,7 @@ func TestFindReturnsStdoutError(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.PathValue("repo") {
 		case "matches":
-			_, _ = io.WriteString(w, `{"tree":[{"path":"match.go","mode":"100644"}]}`)
+			_, _ = io.WriteString(w, `{"tree":[{"path":"match.go","mode":"100644"},{"path":"next.go","mode":"100644"}]}`)
 		case "no-matches":
 			_, _ = io.WriteString(w, `{"tree":[{"path":"README.md","mode":"100644"}]}`)
 		default:
@@ -490,7 +491,43 @@ func TestFindReturnsStdoutError(t *testing.T) {
 		}
 	})
 	server := httptest.NewTestServer(t, mux)
+	return github.ClientOptions{
+		AuthToken:    "fake-token",
+		DisableCache: true,
+		Transport:    server.Client().Transport,
+	}
+}
 
+type cancelWriter struct {
+	cancel context.CancelFunc
+	writes int
+}
+
+func (w *cancelWriter) Write(p []byte) (int, error) {
+	w.writes++
+	w.cancel()
+	return len(p), nil
+}
+
+func TestFindCancelsDuringOutput(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stdout := &cancelWriter{cancel: cancel}
+	err := Find(ctx, stdout, io.Discard, false, false, &Options{
+		Pattern:    "*.go",
+		RepoSpecs:  []RepoSpec{{Owner: "acme", Repo: "matches"}},
+		Jobs:       1,
+		ClientOpts: outputTestClient(t),
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Find() = %v, want context.Canceled", err)
+	}
+	if stdout.writes != 1 {
+		t.Errorf("got %d writes, want 1", stdout.writes)
+	}
+}
+
+func TestFindReturnsStdoutError(t *testing.T) {
 	writeErr := errors.New("stdout unavailable")
 	err := Find(t.Context(), failingWriter{writeErr}, io.Discard, false, false, &Options{
 		Pattern: "*.go",
@@ -499,12 +536,8 @@ func TestFindReturnsStdoutError(t *testing.T) {
 			{Owner: "acme", Repo: "matches"},
 			{Owner: "acme", Repo: "queued"},
 		},
-		Jobs: 1,
-		ClientOpts: github.ClientOptions{
-			AuthToken:    "fake-token",
-			DisableCache: true,
-			Transport:    server.Client().Transport,
-		},
+		Jobs:       1,
+		ClientOpts: outputTestClient(t),
 	})
 	if !errors.Is(err, writeErr) {
 		t.Fatalf("Find() = %v, want %v", err, writeErr)
