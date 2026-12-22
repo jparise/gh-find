@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 )
@@ -268,6 +269,39 @@ func TestIsOrganizationContextCanceled(t *testing.T) {
 	if err == nil {
 		t.Error("expected context canceled error")
 	}
+}
+
+func TestClientTimesOutReadingResponse(t *testing.T) {
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_HOST", "github.com")
+	t.Setenv("GH_DEBUG", "")
+	synctest.Test(t, func(t *testing.T) {
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, "{")
+			if err := http.NewResponseController(w).Flush(); err != nil {
+				t.Error(err)
+			}
+			select {
+			case <-r.Context().Done():
+			case <-time.After(2 * requestTimeout):
+				_, _ = io.WriteString(w, "}")
+			}
+		}))
+		client, err := NewClient(ClientOptions{
+			AuthToken:    fakeToken,
+			DisableCache: true,
+			Transport:    server.Client().Transport,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		_, err = client.isOrganization(t.Context(), "octocat")
+		if elapsed := time.Since(start); err == nil || elapsed != requestTimeout {
+			t.Errorf("request returned %v after %v, want an error after %v", err, elapsed, requestTimeout)
+		}
+	})
 }
 
 func TestIsOrganizationCancelsInFlightRequest(t *testing.T) {

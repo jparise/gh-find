@@ -11,7 +11,10 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 )
 
-const pageSize = 100
+const (
+	pageSize       = 100
+	requestTimeout = 30 * time.Second
+)
 
 // ClientOptions configures the GitHub API client.
 type ClientOptions struct {
@@ -38,6 +41,7 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		CacheDir:    opts.CacheDir,
 		CacheTTL:    opts.CacheTTL,
 		EnableCache: !opts.DisableCache,
+		Timeout:     requestTimeout,
 		Transport:   opts.Transport,
 	}
 
