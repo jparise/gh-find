@@ -214,7 +214,7 @@ Each uncached search uses:
 - For an explicit repository: 1 REST request for metadata and 1 for its recursive tree
 - For owner expansion: 1 REST request to detect the owner type, 1+ paginated listing requests, and 1 recursive tree request per selected repository
 
-When commit date filtering is enabled (`--changed-within`/`--changed-before`), each repository also uses 1 GraphQL request per batch of up to 100 matching paths (e.g., 450 matching paths in one repository = 5 requests).
+With `--changed-within` or `--changed-before`, each repository also uses 1 REST request to resolve the ref to a commit SHA and 1 GraphQL request per batch of up to 100 matching paths. For example, an uncached search of one explicit repository with 450 matching paths uses 3 REST requests and 5 GraphQL requests.
 
 Local cache hits don't count against any rate limits.
 
