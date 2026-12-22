@@ -50,9 +50,6 @@ func ParseDuration(s string) (time.Duration, error) {
 	if err != nil {
 		return 0, fmt.Errorf("invalid duration %q: %w", s, err)
 	}
-	if num < 0 {
-		return 0, fmt.Errorf("invalid duration %q: negative durations not supported", s)
-	}
 
 	// Parse the unit
 	unitStr := strings.TrimSpace(s[i:])
