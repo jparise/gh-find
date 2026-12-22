@@ -141,7 +141,7 @@ func filterByType(entries []github.TreeEntry, types []github.FileType) []github.
 		return entries
 	}
 
-	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
+	return slices.DeleteFunc(entries, func(entry github.TreeEntry) bool {
 		return !slices.Contains(types, github.ParseFileType(entry.Mode))
 	})
 }
@@ -159,7 +159,7 @@ func filterByExtension(entries []github.TreeEntry, extensions []string, ignoreCa
 		extensions = normalized
 	}
 
-	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
+	return slices.DeleteFunc(entries, func(entry github.TreeEntry) bool {
 		matchPath := entry.Path
 		if ignoreCase {
 			matchPath = strings.ToLower(matchPath)
@@ -175,7 +175,7 @@ func filterBySize(entries []github.TreeEntry, minSize, maxSize int64) []github.T
 		return entries
 	}
 
-	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
+	return slices.DeleteFunc(entries, func(entry github.TreeEntry) bool {
 		return (minSize > 0 && entry.Size < minSize) || (maxSize > 0 && entry.Size > maxSize)
 	})
 }
@@ -185,7 +185,7 @@ func filterByPattern(entries []github.TreeEntry, pattern string, fullPath, ignor
 		pattern = strings.ToLower(pattern)
 	}
 
-	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
+	return slices.DeleteFunc(entries, func(entry github.TreeEntry) bool {
 		matchPath := entry.Path
 		if !fullPath {
 			matchPath = path.Base(matchPath)
@@ -211,7 +211,7 @@ func filterByExcludes(entries []github.TreeEntry, excludes []string, fullPath, i
 		excludes = normalized
 	}
 
-	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
+	return slices.DeleteFunc(entries, func(entry github.TreeEntry) bool {
 		matchPath := entry.Path
 		if !fullPath {
 			matchPath = path.Base(matchPath)
@@ -234,7 +234,7 @@ func filterByDate(commitDates map[string]time.Time, entries []github.TreeEntry, 
 		return entries
 	}
 
-	return slices.DeleteFunc(slices.Clone(entries), func(entry github.TreeEntry) bool {
+	return slices.DeleteFunc(entries, func(entry github.TreeEntry) bool {
 		commitDate, ok := commitDates[entry.Path]
 		return !ok ||
 			(changedAfter != nil && commitDate.Before(*changedAfter)) ||

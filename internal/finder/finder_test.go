@@ -62,7 +62,7 @@ func TestFilterByType(t *testing.T) {
 			if input == nil {
 				input = entries
 			}
-			got := treePaths(filterByType(input, tt.types))
+			got := treePaths(filterByType(slices.Clone(input), tt.types))
 			if !slices.Equal(got, tt.wantPaths) {
 				t.Errorf("got %v, want %v", got, tt.wantPaths)
 			}
@@ -102,7 +102,7 @@ func TestFilterBySize(t *testing.T) {
 			if input == nil {
 				input = entries
 			}
-			got := treePaths(filterBySize(input, tt.minSize, tt.maxSize))
+			got := treePaths(filterBySize(slices.Clone(input), tt.minSize, tt.maxSize))
 			if !slices.Equal(got, tt.wantPaths) {
 				t.Errorf("got %v, want %v", got, tt.wantPaths)
 			}
@@ -161,7 +161,7 @@ func TestFilterByPattern(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := filterByPattern(entries, tt.pattern, tt.fullPath, tt.ignoreCase)
+			got := filterByPattern(slices.Clone(entries), tt.pattern, tt.fullPath, tt.ignoreCase)
 
 			if !slices.Equal(treePaths(got), tt.wantPaths) {
 				t.Errorf("got %v, want %v", treePaths(got), tt.wantPaths)
@@ -247,7 +247,7 @@ func TestFilterByExcludes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := filterByExcludes(entries, tt.excludes, tt.fullPath, tt.ignoreCase)
+			got := filterByExcludes(slices.Clone(entries), tt.excludes, tt.fullPath, tt.ignoreCase)
 
 			if !slices.Equal(treePaths(got), tt.wantPaths) {
 				t.Errorf("got %v, want %v", treePaths(got), tt.wantPaths)
@@ -333,7 +333,7 @@ func TestFilterByExtension(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := filterByExtension(entries, tt.extensions, tt.ignoreCase)
+			got := filterByExtension(slices.Clone(entries), tt.extensions, tt.ignoreCase)
 
 			if !slices.Equal(treePaths(got), tt.wantPaths) {
 				t.Errorf("got %v, want %v", treePaths(got), tt.wantPaths)
@@ -398,7 +398,7 @@ func TestFilterByDate(t *testing.T) {
 			if input == nil {
 				input = commitDates
 			}
-			got := treePaths(filterByDate(input, entries, tt.changedAfter, tt.changedBefore))
+			got := treePaths(filterByDate(input, slices.Clone(entries), tt.changedAfter, tt.changedBefore))
 			if !slices.Equal(got, tt.wantPaths) {
 				t.Errorf("got %v, want %v", got, tt.wantPaths)
 			}
