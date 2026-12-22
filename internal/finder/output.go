@@ -1,6 +1,7 @@
 package finder
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/url"
@@ -38,8 +39,13 @@ func (o *Output) color(code, text string) string {
 	return "\033[" + code + "m" + text + "\033[0m"
 }
 
-// Match writes a file match and returns its write error, if any.
-func (o *Output) Match(repo github.Repository, path string) error {
+type outputWriteError struct{ cause error }
+
+func (e *outputWriteError) Error() string { return e.cause.Error() }
+func (e *outputWriteError) Unwrap() error { return e.cause }
+
+// Match writes a file match and returns any cancellation or write error.
+func (o *Output) Match(ctx context.Context, repo github.Repository, path string) error {
 	repoName := repo.Name
 	if repo.ExplicitRef {
 		repoName += "@" + repo.Ref
@@ -63,8 +69,13 @@ func (o *Output) Match(repo github.Repository, path string) error {
 
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	_, err := io.WriteString(o.stdout, formatted+terminator)
-	return err
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(o.stdout, formatted+terminator); err != nil {
+		return &outputWriteError{err}
+	}
+	return nil
 }
 
 // Warningf writes a formatted warning message to stderr.
