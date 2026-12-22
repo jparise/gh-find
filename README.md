@@ -105,6 +105,7 @@ gh find -p "cmd/**/*.go" cli/cli     # Only .go files in cmd/
 #### Output
 - `-c, --color mode` - Colorize output: `auto`, `always`, `never` (default: `auto`)
 - `--hyperlink mode` - Hyperlink output: `auto`, `always`, `never` (default: `auto`)
+- `-0, --null` - End each match with a NUL byte instead of a newline
 
 ## Examples
 

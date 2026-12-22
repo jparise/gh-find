@@ -29,6 +29,7 @@ func TestMatch(t *testing.T) {
 		path       string
 		colorize   bool
 		hyperlinks bool
+		null       bool
 		want       string
 		wantURL    string
 	}{
@@ -97,6 +98,26 @@ func TestMatch(t *testing.T) {
 			wantURL:    "https://github.com/acme/docs/blob/release%2F1%23hotfix/notes/build%20%231%3F%25.md",
 		},
 		{
+			name: "raw path with hyperlink",
+			repo: github.Repository{
+				Owner: "acme",
+				Name:  "docs",
+				Ref:   "main",
+				URL:   "https://github.com/acme/docs",
+			},
+			path:       "notes/café\n\\n\r\t\x1b\u0085\u2028\u2029.md",
+			hyperlinks: true,
+			want:       "acme/docs:notes/café\n\\n\r\t\x1b\u0085\u2028\u2029.md",
+			wantURL:    "https://github.com/acme/docs/blob/main/notes/caf%C3%A9%0A%5Cn%0D%09%1B%C2%85%E2%80%A8%E2%80%A9.md",
+		},
+		{
+			name: "NUL-terminated raw path",
+			repo: github.Repository{Owner: "acme", Name: "docs"},
+			path: "notes/café\n\\n.md",
+			null: true,
+			want: "acme/docs:notes/café\n\\n.md",
+		},
+		{
 			name: "explicit ref shown in output",
 			repo: github.Repository{
 				Owner:       "cli",
@@ -117,18 +138,22 @@ func TestMatch(t *testing.T) {
 			stderr := &bytes.Buffer{}
 
 			output := NewOutput(stdout, stderr, tt.colorize, tt.hyperlinks)
+			output.null = tt.null
 
 			if err := output.Match(tt.repo, tt.path); err != nil {
 				t.Fatalf("Match() error = %v", err)
 			}
-			got := stdout.String()
-
-			if !strings.Contains(got, tt.want) {
-				t.Errorf("Match() output = %q, want to contain %q", got, tt.want)
+			want := tt.want
+			if tt.hyperlinks {
+				want = "\x1b]8;;" + tt.wantURL + "\x1b\\" + want + "\x1b]8;;\x1b\\"
 			}
-
-			if tt.hyperlinks && !strings.Contains(got, "\x1b]8;;"+tt.wantURL+"\x1b\\") {
-				t.Errorf("Match() output = %q, want to contain URL %q", got, tt.wantURL)
+			if tt.null {
+				want += "\x00"
+			} else {
+				want += "\n"
+			}
+			if got := stdout.String(); got != want {
+				t.Errorf("Match() output = %q, want %q", got, want)
 			}
 
 			if stderr.Len() != 0 {

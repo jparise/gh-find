@@ -237,6 +237,7 @@ var (
 
 	color         = outputAuto
 	hyperlink     = outputAuto
+	nulDelimited  bool
 	repoTypes     []string
 	fileTypes     fileTypesFlag
 	ignoreCase    bool
@@ -333,6 +334,8 @@ func init() {
 		"colorize output: auto, always, never")
 	rootCmd.Flags().Var(&hyperlink, "hyperlink",
 		"hyperlink output: auto, always, never")
+	rootCmd.Flags().BoolVarP(&nulDelimited, "null", "0", false,
+		"terminate each match with a NUL byte instead of a newline")
 
 	// Performance & caching
 	rootCmd.Flags().VarP(&jobs, "jobs", "j",
@@ -509,6 +512,7 @@ func run(cmd *cobra.Command, args []string) error {
 		MaxSize:       int64(maxSize),
 		ChangedAfter:  changedWithin.resolve(now),
 		ChangedBefore: changedBefore.resolve(now),
+		Null:          nulDelimited,
 		ClientOpts: github.ClientOptions{
 			DisableCache: noCache,
 			CacheDir:     cacheDir,

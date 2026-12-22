@@ -23,6 +23,7 @@ type Output struct {
 	stderr     io.Writer
 	colorize   bool
 	hyperlinks bool
+	null       bool
 }
 
 // NewOutput creates a new Output with optional color and hyperlink support.
@@ -55,9 +56,14 @@ func (o *Output) Match(repo github.Repository, path string) error {
 		formatted = fmt.Sprintf("\033]8;;%s\033\\%s\033]8;;\033\\", link, formatted)
 	}
 
+	terminator := "\n"
+	if o.null {
+		terminator = "\x00"
+	}
+
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	_, err := fmt.Fprintln(o.stdout, formatted)
+	_, err := io.WriteString(o.stdout, formatted+terminator)
 	return err
 }
 

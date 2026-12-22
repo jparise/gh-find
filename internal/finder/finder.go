@@ -39,6 +39,7 @@ func Find(ctx context.Context, stdout, stderr io.Writer, colorize, hyperlinks bo
 		return err
 	}
 	output := NewOutput(stdout, stderr, colorize, hyperlinks)
+	output.null = opts.Null
 
 	var allRepos []github.Repository
 
