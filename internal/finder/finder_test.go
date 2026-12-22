@@ -415,6 +415,8 @@ func TestDateSearchUsesSameCommit(t *testing.T) {
 	server := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body string
 		switch r.Method + " " + r.URL.Path {
+		case "GET /repos/acme/project":
+			body = `{"name":"project","full_name":"acme/project","owner":{"login":"acme"},"default_branch":"main","size":1}`
 		case "GET /repos/acme/project/commits/main":
 			body = `{"sha":"` + sha + `"}`
 		case "GET /repos/acme/project/git/trees/" + sha:
@@ -439,24 +441,24 @@ func TestDateSearchUsesSameCommit(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, body)
 	}))
-	client, err := github.NewClient(github.ClientOptions{
-		AuthToken:    "fake-token",
-		DisableCache: true,
-		Transport:    server.Client().Transport,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	var stdout strings.Builder
-	output := NewOutput(&stdout, io.Discard, false, false)
-	repo := github.Repository{Owner: "acme", Name: "project", Ref: "main"}
 	cutoff := time.Unix(0, 0)
-	if err := searchRepo(t.Context(), client, output, repo, &Options{Pattern: "*", ChangedAfter: &cutoff}); err != nil {
+	if err := Find(t.Context(), &stdout, io.Discard, false, false, &Options{
+		Pattern:      "*",
+		RepoSpecs:    []RepoSpec{{Owner: "acme", Repo: "project"}},
+		ChangedAfter: &cutoff,
+		Null:         true,
+		Jobs:         1,
+		ClientOpts: github.ClientOptions{
+			AuthToken:    "fake-token",
+			DisableCache: true,
+			Transport:    server.Client().Transport,
+		},
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := stdout.String(), "acme/project:main.go\n"; got != want {
-		t.Errorf("searchRepo output = %q, want %q", got, want)
+	if got, want := stdout.String(), "acme/project:main.go\x00"; got != want {
+		t.Errorf("Find output = %q, want %q", got, want)
 	}
 }
 

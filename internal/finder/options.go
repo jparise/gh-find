@@ -27,6 +27,7 @@ type Options struct {
 	MaxSize       int64      // Maximum file size in bytes (0 = no maximum)
 	ChangedAfter  *time.Time // Files changed after this time (nil = no filter)
 	ChangedBefore *time.Time // Files changed before this time (nil = no filter)
+	Null          bool
 	ClientOpts    github.ClientOptions
 	Jobs          int // Maximum concurrent API requests
 }
